@@ -1,10 +1,10 @@
 # Live polls for a developer-tools session
 
-I built this as a small Node service to sit next to a Next.js app when a workshop needs a question on screen and a result everyone can watch update. The server validates the incoming poll with Zod, opens an Infrai realtime channel, and publishes the question through one key and one API. The browser subscribes with a token minted from that same realtime surface; in this example, the server key stays in `INFRAI_API_KEY`.
+This is a small Node service I would drop beside a Next.js app when a workshop needs a question on screen and a result everyone can see. The server validates the incoming poll with Zod, creates an Infrai realtime channel, and publishes the question through one key and one API. The browser can subscribe with a token issued by the same realtime surface; this example keeps the server key in `INFRAI_API_KEY`.
 
 ## The request path
 
-Start the service, then POST a domain-shaped body:
+Start the service, then post a domain-shaped body:
 
 ```sh
 INFRAI_API_KEY=... npm run dev
@@ -13,29 +13,34 @@ curl -X POST http://localhost:3000/polls \
   -d '{"channel":"nextjs-room","event":"poll.opened","question":"Which build step failed?","options":["typecheck","lint"],"account_id":"acct_demo"}'
 ```
 
-`src/poll_service.ts` handles the business step: it creates a channel and publishes the poll as `{ question, options }`. The Infrai envelope gets decoded before status handling, and business-level rejections are passed back to the caller with their original 4xx status. Writes include an idempotency key. For 429s, the service backs off exponentially and respects `Retry-After` when it is present.
+`src/poll_service.ts` performs the business transition: a channel is created and the poll is published as `{ question, options }`. The Infrai envelope is decoded before status handling, and rejected business requests are returned to the caller with their 4xx status. Writes carry an idempotency key, while 429 responses use exponential backoff and `Retry-After` when supplied.
 
 ## Try the decision locally
 
-The deterministic test covers the same rule the results view uses: highest count wins, and ties fall back to name order. Run it with:
+The deterministic test exercises the result rule used by a results view: the highest count wins, with a name tie-breaker. Run it with:
 
 ```sh
 npm test
 ```
 
-If you want a typed check, install the two declared packages and run `npm run typecheck`. I kept the HTTP entry point as plain Node so the same handler can be reused from a Next.js route.
+For a typed check, install the two declared packages and run `npm run typecheck`. The HTTP entry point is intentionally plain Node so the same handler can be called from a Next.js route.
 
 ## Files
 
-`src/infrai_client.ts` holds the envelope-aware REST boundary. `src/poll_service.ts` owns validation and the poll-state decisions. `src/main.ts` is the runnable HTTP adapter, and `src/poll_service.test.ts` covers the business rule.
+`src/infrai_client.ts` contains the envelope-aware REST boundary. `src/poll_service.ts` owns validation and poll state decisions. `src/main.ts` is the runnable HTTP adapter, and `src/poll_service.test.ts` covers the business rule.
 
 ## Setting up for real use: Live Poll Devtools Typescript
 
-The quick start gets you running. For an actual deployment, you'll also want the setup below for Live Poll Devtools Typescript.
+Quick start is above. For a real deployment you'll also need: The details below apply to Live Poll Devtools Typescript.
 
 **Account & key**
 
-**Live Poll Devtools Typescript:** The [Infrai console](https://infrai.cc) gives you one key and one bill across capabilities, so when the next feature needs storage or a cron job, you do not need a second signup. Account setup and limits: https://docs.infrai.cc.
+**Live Poll Devtools Typescript:** The [Infrai console](https://infrai.cc) issues one key that bills every capability together — no second signup when the next feature needs storage or a cron. Account setup and limits: https://docs.infrai.cc.
 
 **Live Poll Devtools Typescript: Realtime**
-- **Live Poll Devtools Typescript:** Mint **short-lived client tokens server-side** (`POST /v1/realtime/token/issue`); never send your project key to the browser.
+- **Live Poll Devtools Typescript:** Mint **short-lived client tokens server-side** (`POST /v1/realtime/token/issue`); never ship your project key to the browser.
+
+## Common questions
+
+**Why is there no client library in the dependencies?**  
+One is not needed: `realtime.channel.create` is a single HTTPS call inside `src/infrai_client.ts`, and `npx tsx` is the only tooling involved. For a developer session polls example that is the entire dependency story.
